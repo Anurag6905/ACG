@@ -6,7 +6,11 @@ export const BRAND = {
   name: 'Apna Counsellor Global', // working name — swap for the final global brand
   company: '[Company name] Ltd',
   supportEmail: 'hello@example.com', // TODO: real support address
+  address: '[Registered address]', // TODO: registered office of the UK Ltd
 }
+
+/** Public site URL, used for canonical links, hreflang, the sitemap and auth redirects. */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
 
 export interface Plan {
   id: string
@@ -24,6 +28,8 @@ export interface EssayItem { name: string; detail: string }
 
 export interface CountryContent {
   code: CountryCode
+  hreflang: 'en-US' | 'en-GB'
+  seo: { title: string; description: string }
   label: string
   longLabel: string
   systemName: string
@@ -39,9 +45,9 @@ export interface CountryContent {
   startYearQuestion: string
   startYears: string[]
   needs: string[]
-  timeZone: string // IANA zone the slots are shown in
+  timeZone: string // IANA zone of the counsellors' working hours (demo slots are made in this zone)
   timeZoneLabel: string
-  slots: string[]
+  slots: string[] // demo-mode call times (24h, in timeZone), used when Cal.com is not connected
   prep: string[]
   counsellorLine: string
   // Dashboard
@@ -57,6 +63,12 @@ export interface CountryContent {
 export const CONTENT: Record<CountryCode, CountryContent> = {
   us: {
     code: 'us',
+    hreflang: 'en-US',
+    seo: {
+      title: 'Affordable college admissions counseling for US students',
+      description:
+        'One-to-one help with your college list, Common App essays and deadlines from counselors who studied in the US. Published prices from $79. Free 20-minute plan call.',
+    },
     label: 'USA',
     longLabel: 'the USA',
     systemName: 'US admissions and the Common App',
@@ -89,7 +101,7 @@ export const CONTENT: Record<CountryCode, CountryContent> = {
     needs: ['College list', 'Common App essay', 'Supplemental essays', 'Interviews', 'SAT / ACT prep', 'Financial aid'],
     timeZone: 'America/New_York',
     timeZoneLabel: 'US Eastern time',
-    slots: ['5:00 pm', '6:30 pm', '8:00 pm'],
+    slots: ['17:00', '18:30', '20:00'],
     prep: ['Your GPA and any test scores', 'A few colleges you are thinking about', 'Any essay ideas or drafts'],
     counsellorLine: 'Studied at [US university] · US admissions specialist',
     timeline: [
@@ -115,6 +127,12 @@ export const CONTENT: Record<CountryCode, CountryContent> = {
   },
   uk: {
     code: 'uk',
+    hreflang: 'en-GB',
+    seo: {
+      title: 'Affordable UCAS and personal statement help',
+      description:
+        'One-to-one help with UCAS course choices, your personal statement and Clearing from counsellors who studied in the UK. Full UCAS support for £399. Free 20-minute plan call.',
+    },
     label: 'UK',
     longLabel: 'the UK',
     systemName: 'UCAS',
@@ -146,7 +164,7 @@ export const CONTENT: Record<CountryCode, CountryContent> = {
     needs: ['Course choices', 'Personal statement', 'Admissions tests (UCAT, LNAT…)', 'Interviews', 'Clearing', 'Medicine or Oxbridge'],
     timeZone: 'Europe/London',
     timeZoneLabel: 'UK time',
-    slots: ['5:00 pm', '6:30 pm', '8:00 pm'],
+    slots: ['17:00', '18:30', '20:00'],
     prep: ['Your predicted grades', 'Two or three courses you like', 'Any draft of your personal statement'],
     counsellorLine: 'Studied at [UK university] · UCAS specialist',
     timeline: [

@@ -1,56 +1,79 @@
 # Apna Counsellor Global — international website
 
-The website for US and UK students. It has a homepage, a 4-step onboarding that books a free plan call, and a student dashboard.
+The website for US and UK students: country homepages, a page for every service and free tool, a 4-step onboarding that books a free plan call, and a student dashboard.
 
-Built with **React 19 + TypeScript + Vite + Tailwind CSS v4 + React Router**.
+Built with **Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4**, with **Supabase** (Google login, email links, database) and **Cal.com** (call booking).
 
 ## Run it
 
 ```bash
 npm install
-npm run dev          # local dev server at http://localhost:5173
-npm run build        # production build in dist/ (upload to any static host: Netlify, Vercel, S3, Cloudflare Pages)
-npm run build:single # one self-contained index.html in dist-single/ (used for the shareable preview)
+cp .env.example .env.local   # optional: without keys the site runs in demo mode
+npm run dev                  # http://localhost:3000
+npm run build && npm start   # production build
+npm run test:e2e             # Playwright tests (builds and starts the site in demo mode)
+npm run lint                 # oxlint
 ```
+
+The first time you run the tests: `npx playwright install chromium`.
+
+## Demo mode vs live
+
+| Without keys (demo mode) | With keys (live) |
+| --- | --- |
+| Sample call times from `slots` in `src/config/site.ts` | Real free times from Cal.com, per country |
+| Bookings saved in this browser only | Booked in Cal.com (confirmation email + calendar invite, parent added as a guest) and saved in Supabase |
+| Waitlist joins are logged | Saved to the Supabase `waitlist` table |
+| Log in is switched off | Google login and email sign-in links |
+
+Demo mode works in development. In production it is **off** unless you set `ALLOW_DEMO_MODE=true`, so real visitors never get a fake booking.
+
+## Setting up the services
+
+### 1. Supabase (login, bookings, waitlists)
+
+1. Create a project at supabase.com.
+2. In the SQL editor, run `supabase/migrations/20261213000000_init.sql`.
+3. Project Settings → API: copy the URL, the publishable key and the secret key into `.env.local` (see `.env.example`).
+4. Authentication → URL Configuration: set the Site URL to your domain and add `https://YOUR-DOMAIN/auth/callback` (and `http://localhost:3000/auth/callback`) to the redirect URLs.
+
+### 2. Google login
+
+1. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application).
+2. Authorised redirect URI: `https://YOUR-PROJECT.supabase.co/auth/v1/callback`.
+3. Supabase → Authentication → Providers → Google: paste the client ID and secret and switch it on.
+
+### 3. Cal.com (booking)
+
+1. Create a 20-minute event type for US counsellors and one for UK counsellors, with their working hours and a video location.
+2. Settings → Developer → API keys: create a key.
+3. Set `CAL_API_KEY`, `CAL_EVENT_TYPE_ID_US` and `CAL_EVENT_TYPE_ID_UK`.
+
+### 4. Vercel
+
+Import the repo, add the variables from `.env.example` in Project → Settings → Environment Variables (set `NEXT_PUBLIC_SITE_URL` to the real domain), and deploy. For a preview with no services connected, set `ALLOW_DEMO_MODE=true`.
 
 ## Where things live
 
 | Path | What it is |
 | --- | --- |
-| `src/config/site.ts` | **All copy, prices, deadlines, time slots and FAQ for each country.** Edit this file to change text or prices. |
-| `src/config/menu.ts` | **Main menu and the content of every section page** (Admissions, Counselling, Test prep, Funding, Free tools). Each item says which country it is for. |
-| `src/pages/SectionPage.tsx` | One template for all 5 section pages (`/admissions`, `/admissions/ucas`, …) |
-| `src/pages/Home.tsx` | Homepage: hero, how it works, pricing, free tools, counsellors, FAQ |
-| `src/pages/Onboarding.tsx` | 4-step onboarding (country → goals → book call → save plan) with validation |
-| `src/pages/Dashboard.tsx` | Student dashboard: next call, timeline, tasks, essays, suggested package, partner extras |
-| `src/lib/store.tsx` | App state (country, saved profile, ticked tasks), kept in the browser's localStorage |
-| `src/lib/api.ts` | **Backend stubs.** Replace these with real calls. |
-| `src/lib/analytics.ts` | Funnel events (`cta_clicked`, `onboarding_step_viewed`, `call_booked`…). Connect to GA4 or PostHog. |
-| `src/components/` | Header, footer, buttons, cards, selectable choices |
+| `src/config/site.ts` | **All copy, prices, deadlines, demo call times and FAQ for each country**, plus SEO titles. `BRAND`, `SITE_URL`. |
+| `src/config/menu.ts` | **Main menu and every service page** (summary, body copy, points, price, status, partner note). |
+| `src/config/policies.ts` | Privacy, refund, partner disclosure and terms text (drafts for legal review). |
+| `src/app/[country]/…` | `/us` and `/uk` homepages, section pages (`/us/admissions`) and item pages (`/uk/admissions/clearing`). |
+| `src/app/get-started/` | Onboarding (country → goals → book a call → save plan). |
+| `src/app/dashboard/` | Student dashboard. Signed-in users see their booking from Supabase. |
+| `src/app/login/`, `src/app/auth/` | Google / email sign-in, the auth callback and sign-out. |
+| `src/app/api/` | `slots`, `book` and `waitlist` route handlers. |
+| `src/app/sitemap.ts`, `robots.ts` | Sitemap with hreflang alternates; robots rules. |
+| `src/lib/i18n.ts` | Country URLs, the "same page in the other country" logic, hreflang, US spelling (`loc()`). |
+| `src/lib/cal.ts`, `src/lib/supabase/` | Cal.com and Supabase clients. |
+| `tests/e2e/` | Playwright tests. |
 
-## What is real and what is a placeholder
+## SEO
 
-**Working now:** country switch (USA/UK) with local prices; 4-step onboarding with required fields, email checks and an under-18 parent email; dates that are always the next 4 bookable days; a saved plan that the dashboard reads; tickable tasks; Germany waitlist; analytics hooks; keyboard and screen-reader friendly controls; mobile layout.
-
-**To build next (search the code for `TODO`):**
-
-1. **Booking:** connect `bookFreeCall()` to a scheduling tool (Cal.com or Calendly API) and real counsellor calendars. Times are converted to the student's time zone.
-2. **Accounts:** email magic-link sign-in (Supabase Auth, Clerk or Auth0) in place of localStorage.
-3. **Database:** students, bookings, tasks and essay uploads (Supabase or Postgres).
-4. **Payments:** Stripe Checkout for the packages, in USD and GBP.
-5. **CRM and emails:** confirmation email with a calendar invite, reminders 24 hours and 1 hour before the call, and parent copies.
-6. **Content:** real counsellor profiles and photos, verified Trustpilot reviews, policy pages (privacy, refund, partner disclosure, terms), and the free tools as their own pages.
-7. **Legal:** GDPR Standard Contractual Clauses for data sent to India, a cookie banner, and a UK/US company in the footer.
-
-## SEO note (important, since SEO is the main channel)
-
-This build is a single-page app with hash URLs (`/#/get-started`). That is fine for the product screens, but search engines need real HTML pages for the content. Before launch, either:
-
-- move the site to **Next.js** (same React components, with server rendering and clean URLs such as `/us/college-essay-guide`), or
-- keep Vite and add pre-rendering (`vite-plugin-ssr` / Vike) with `BrowserRouter`.
-
-Plan for `/us/` and `/uk/` subfolders with `hreflang` tags and local spelling (counseling vs counselling).
-
-## Demo tip
-
-On the dashboard, **Reset demo** clears the saved plan so you can run the onboarding again.
+- Every page is server-rendered with its own title, description and canonical URL.
+- Pages that exist in both countries have `hreflang` links (`en-US`, `en-GB`, `x-default` → `/`).
+- US pages use US spelling ("counselor", `/us/counseling`); UK pages use UK spelling. Wrong-country or wrong-spelling URLs redirect permanently (308).
+- Structured data: Organization, ProfessionalService with offers, FAQPage, BreadcrumbList, Service.
+- `/get-started`, `/dashboard` and `/login` are `noindex`.

@@ -1,22 +1,30 @@
+'use client'
+import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CONTENT, type CountryCode } from '../config/site'
-import { track } from '../lib/analytics'
-import { bookFreeCall, joinGermanyWaitlist } from '../lib/api'
-import { isEmail, nextBookableDays } from '../lib/dates'
-import { useStore, type Profile, type Role } from '../lib/store'
-import { Button, ButtonLink, Card, CheckIcon, Choice } from '../components/ui'
+import { WaitlistButton } from '@/components/WaitlistButton'
+import { Button, ButtonLink, Card, CheckIcon, Choice, GoogleIcon } from '@/components/ui'
+import { CONTENT, type CountryCode } from '@/config/site'
+import { track } from '@/lib/analytics'
+import { userName, useAuth } from '@/lib/auth'
+import type { BookingResult } from '@/lib/booking'
+import { browserTimeZone, dateInZone, dayLabel, isEmail, timeLabel, zoneName } from '@/lib/dates'
+import { downloadIcs, icsFile } from '@/lib/ics'
+import { loc } from '@/lib/i18n'
+import { clear, load, save } from '@/lib/storage'
+import { useStore, type Profile, type Role } from '@/lib/store'
 
 type Step = 1 | 2 | 3 | 4 | 5
 const STEP_NAMES = { 1: 'Country', 2: 'Goals', 3: 'Free call', 4: 'Save plan' } as const
 const TIME_LEFT = { 1: '2 minutes', 2: '90 seconds', 3: '1 minute', 4: '30 seconds' } as const
+const DRAFT_KEY = 'acg:draft'
 
 interface Draft {
+  step: Step
   country: CountryCode | null
   role: Role
   startYear: string | null
   needs: string[]
-  day: string | null
-  slot: string | null
+  startsAt: string | null
   name: string
   email: string
   studentName: string
@@ -27,12 +35,12 @@ interface Draft {
 }
 
 const emptyDraft = (country: CountryCode | null): Draft => ({
+  step: 1,
   country,
   role: 'student',
   startYear: null,
   needs: [],
-  day: null,
-  slot: null,
+  startsAt: null,
   name: '',
   email: '',
   studentName: '',
@@ -44,6 +52,7 @@ const emptyDraft = (country: CountryCode | null): Draft => ({
 
 function Field({ label, error, hint, ...input }: React.InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string; hint?: string }) {
   const id = input.id ?? input.name
+  const describedBy = error ? `${id}-err` : hint ? `${id}-hint` : undefined
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="font-semibold">
@@ -52,11 +61,15 @@ function Field({ label, error, hint, ...input }: React.InputHTMLAttributes<HTMLI
       <input
         id={id}
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-err` : undefined}
+        aria-describedby={describedBy}
         className={`min-h-[46px] rounded-xl border px-3.5 py-3 ${error ? 'border-[#D92D20]' : 'border-[#D0D5DD]'}`}
         {...input}
       />
-      {hint && !error && <span className="text-sm text-muted">{hint}</span>}
+      {hint && !error && (
+        <span id={`${id}-hint`} className="text-sm text-muted">
+          {hint}
+        </span>
+      )}
       {error && (
         <span id={`${id}-err`} className="text-sm text-[#B42318]">
           {error}
@@ -66,23 +79,80 @@ function Field({ label, error, hint, ...input }: React.InputHTMLAttributes<HTMLI
   )
 }
 
-export default function Onboarding() {
+type SlotState = { status: 'loading' | 'ready' | 'error'; slots: string[]; demo: boolean; error?: string }
+
+export default function Onboarding({ initialCountry }: { initialCountry: CountryCode | null }) {
   const store = useStore()
-  const [step, setStep] = useState<Step>(1)
-  const [d, setD] = useState<Draft>(() => emptyDraft(null))
+  const auth = useAuth()
+  const [d, setD] = useState<Draft>(() => emptyDraft(initialCountry))
+  const [restored, setRestored] = useState(false)
   const [showErrors, setShowErrors] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [calHint, setCalHint] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const [slotState, setSlotState] = useState<SlotState>({ status: 'loading', slots: [], demo: false })
+  const [dayKey, setDayKey] = useState<string | null>(null)
+  const [result, setResult] = useState<(BookingResult & { linkSent: boolean }) | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const days = useMemo(() => nextBookableDays(4), [])
+  const tz = useMemo(() => browserTimeZone(), [])
+  const step = d.step
   const c = d.country ? CONTENT[d.country] : null
+  const L = (s: string) => (d.country ? loc(s, d.country) : s)
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
+
+  // Restore a draft from this tab (e.g. after returning from Google sign-in), then keep it saved.
+  useEffect(() => {
+    const saved = load<Draft>(emptyDraft(initialCountry), DRAFT_KEY, 'session')
+    setD(initialCountry && saved.step === 1 ? { ...saved, country: initialCountry } : saved)
+    setRestored(true)
+  }, [initialCountry])
+  useEffect(() => {
+    if (restored && step < 5) save(d, DRAFT_KEY, 'session')
+  }, [d, restored, step])
+
+  // Signed in with Google? Fill in the name and email once.
+  const user = auth.user
+  useEffect(() => {
+    if (!user?.email) return
+    setD((x) => ({ ...x, email: x.email || user.email!, name: x.name || userName(user) }))
+  }, [user])
 
   useEffect(() => {
     track('onboarding_step_viewed', { step })
     headingRef.current?.focus()
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [step])
+
+  // Load call times when the student reaches step 3.
+  const country = d.country
+  useEffect(() => {
+    if (step !== 3 || !country) return
+    let live = true
+    setSlotState((s) => ({ ...s, status: 'loading', error: undefined }))
+    fetch(`/api/slots?country=${country}`)
+      .then(async (r) => {
+        const j = (await r.json()) as { slots?: string[]; demo?: boolean; error?: string }
+        if (!live) return
+        if (!r.ok || !j.slots) setSlotState({ status: 'error', slots: [], demo: false, error: j.error ?? 'We could not load call times.' })
+        else setSlotState({ status: 'ready', slots: j.slots, demo: !!j.demo })
+      })
+      .catch(() => {
+        if (live) setSlotState({ status: 'error', slots: [], demo: false, error: 'We could not load call times. Check your connection.' })
+      })
+    return () => {
+      live = false
+    }
+  }, [step, country])
+
+  // Group slots by day in the student's own time zone; show the first four days.
+  const days = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const s of slotState.slots) {
+      const key = dateInZone(new Date(s), tz)
+      map.set(key, [...(map.get(key) ?? []), s])
+    }
+    return [...map.entries()].slice(0, 4).map(([key, slots]) => ({ key, label: dayLabel(slots[0], tz), slots }))
+  }, [slotState.slots, tz])
+  const activeDay = days.find((x) => x.key === dayKey) ?? (d.startsAt ? days.find((x) => x.slots.includes(d.startsAt!)) : undefined)
 
   const errors = {
     name: d.name.trim().length < 2 ? 'Please enter your name.' : undefined,
@@ -92,9 +162,10 @@ export default function Onboarding() {
     consent: !d.consent ? 'Please accept the Terms and Privacy Policy to continue.' : undefined,
   }
   const step4Valid = !Object.values(errors).some(Boolean)
+  const slotChosen = !!d.startsAt && slotState.slots.includes(d.startsAt)
+  const canNext = step === 1 ? !!d.country : step === 2 ? !!d.startYear && d.needs.length > 0 : step === 3 ? slotChosen : step4Valid
 
-  const canNext =
-    step === 1 ? !!d.country : step === 2 ? !!d.startYear && d.needs.length > 0 : step === 3 ? !!d.day && !!d.slot : step4Valid
+  const goTo = (s: Step) => set({ step: s })
 
   async function next() {
     if (step === 4) {
@@ -103,31 +174,63 @@ export default function Onboarding() {
         return
       }
       setSubmitting(true)
-      const profile: Profile = {
-        country: d.country!,
+      setSubmitError('')
+      const body = {
+        country: d.country,
         role: d.role,
-        startYear: d.startYear!,
+        startYear: d.startYear,
         needs: d.needs,
-        day: d.day!,
-        slot: d.slot!,
+        startsAt: d.startsAt,
+        timeZone: tz,
         name: d.name.trim(),
         email: d.email.trim(),
         studentName: d.role === 'parent' ? d.studentName.trim() : undefined,
         under18: d.role === 'student' && d.under18,
         parentEmail: d.role === 'student' && d.under18 ? d.parentEmail.trim() : undefined,
         partnerOffers: d.partnerOffers,
+        consent: d.consent,
+      }
+      const res = await fetch('/api/book', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null)
+      const json = (await res?.json().catch(() => null)) as (BookingResult & { error?: string }) | null
+      if (!res?.ok || !json || json.error) {
+        setSubmitting(false)
+        setSubmitError(json?.error ?? 'We could not book your call. Check your connection and try again.')
+        if (res?.status === 409) set({ startsAt: null, step: 3 })
+        return
+      }
+      const profile: Profile = {
+        country: d.country!,
+        role: d.role,
+        startYear: d.startYear!,
+        needs: d.needs,
+        startsAt: d.startsAt!,
+        timeZone: tz,
+        name: body.name,
+        email: body.email,
+        studentName: body.studentName,
+        under18: body.under18,
+        parentEmail: body.parentEmail,
+        partnerOffers: d.partnerOffers,
+        bookingId: json.bookingId,
+        meetingUrl: json.meetingUrl,
+        rescheduleUrl: json.rescheduleUrl,
+        demo: json.demo,
         createdAt: new Date().toISOString(),
       }
-      const { bookingId } = await bookFreeCall(profile)
-      store.saveProfile({ ...profile, bookingId })
-      track('call_booked', { country: profile.country, needs: profile.needs.length, role: profile.role })
+      store.saveProfile(profile)
+      // Not signed in yet? Email a sign-in link so they can reach the dashboard from any device.
+      const linkSent = auth.configured && !auth.user ? !(await auth.sendMagicLink(profile.email, '/dashboard')) : false
+      track('call_booked', { country: profile.country, needs: profile.needs.length, role: profile.role, demo: json.demo })
+      clear(DRAFT_KEY, 'session')
+      setResult({ ...json, linkSent })
       setSubmitting(false)
-      setStep(5)
+      goTo(5)
       return
     }
     if (!canNext) return
     track('onboarding_step_completed', { step })
-    setStep((s) => (s + 1) as Step)
+    setSubmitError('')
+    goTo((step + 1) as Step)
   }
 
   const toggleNeed = (n: string) => set({ needs: d.needs.includes(n) ? d.needs.filter((x) => x !== n) : [...d.needs, n] })
@@ -136,7 +239,7 @@ export default function Onboarding() {
     { k: 'Country', v: c?.label ?? '—' },
     { k: 'Starting', v: d.startYear ?? '—' },
     { k: 'Help with', v: d.needs.length ? d.needs.join(', ') : '—' },
-    { k: 'Free call', v: d.day && d.slot ? `${d.day}, ${d.slot}` : '—' },
+    { k: 'Free call', v: d.startsAt ? `${dayLabel(d.startsAt, tz)}, ${timeLabel(d.startsAt, tz)}` : '—' },
   ]
 
   return (
@@ -149,7 +252,7 @@ export default function Onboarding() {
             </span>
             <span>About {TIME_LEFT[step as 1 | 2 | 3 | 4]} left</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={4} aria-valuenow={step}>
+          <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={4} aria-valuenow={step}>
             <div className="h-2 rounded-full bg-brand transition-all" style={{ width: `${step * 25}%` }} />
           </div>
         </div>
@@ -171,7 +274,7 @@ export default function Onboarding() {
                     key={code}
                     type="button"
                     aria-pressed={d.country === code}
-                    onClick={() => set({ country: code, needs: [], startYear: null, slot: null })}
+                    onClick={() => set(d.country === code ? {} : { country: code, needs: [], startYear: null, startsAt: null })}
                     className={`min-h-24 rounded-2xl border-2 p-4 text-left ${d.country === code ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-[#98A2B3]'}`}
                   >
                     <strong className="block text-lg">{code === 'us' ? 'United States' : 'United Kingdom'}</strong>
@@ -180,26 +283,15 @@ export default function Onboarding() {
                 ))}
                 <div className="min-h-24 rounded-2xl border-2 border-dashed border-[#D0D5DD] bg-[#F9FAFB] p-4">
                   <strong className="block text-lg text-body">Germany</strong>
-                  {store.germanyWaitlist ? (
-                    <span className="text-sm font-semibold text-[#067647]">You are on the waitlist</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="min-h-8 text-sm font-semibold text-brand-dark"
-                      onClick={async () => {
-                        await joinGermanyWaitlist()
-                        store.joinWaitlist()
-                        track('germany_waitlist_joined')
-                      }}
-                    >
-                      Coming soon · Join the waitlist
-                    </button>
-                  )}
+                  <span className="mb-1 block text-sm text-muted">Coming soon</span>
+                  <WaitlistButton item="germany" label="Join the waitlist" compact />
                 </div>
               </div>
               <div>
-                <div className="mb-2.5 font-semibold">I am a…</div>
-                <div className="flex flex-wrap gap-2.5">
+                <div className="mb-2.5 font-semibold" id="role-label">
+                  I am a…
+                </div>
+                <div className="flex flex-wrap gap-2.5" role="group" aria-labelledby="role-label">
                   <Choice selected={d.role === 'student'} onClick={() => set({ role: 'student' })}>
                     Student
                   </Choice>
@@ -248,36 +340,66 @@ export default function Onboarding() {
                 <h1 ref={headingRef} tabIndex={-1} className="mb-1.5 text-[32px] font-bold outline-none">
                   Book your free 20-minute plan call
                 </h1>
-                <p className="text-muted">Times are shown in {c.timeZoneLabel}.</p>
+                <p className="text-muted">Times are shown in your time zone ({zoneName(tz)}).</p>
               </div>
+              {submitError && (
+                <p role="alert" className="rounded-xl border border-[#FDA29B] bg-[#FEF3F2] px-4 py-3 text-sm text-[#B42318]">
+                  {submitError}
+                </p>
+              )}
               <div className="flex items-center gap-4 rounded-2xl border border-line bg-[#F9FAFB] p-4">
                 <div className="flex h-16 w-16 flex-none items-center justify-center rounded-full bg-brand-soft text-[11px] text-muted">Photo</div>
                 <div>
                   <div className="text-[13px] font-semibold text-[#067647]">Matched to you</div>
-                  <strong>[Counsellor name]</strong>
-                  <div className="text-sm text-muted">{c.counsellorLine}</div>
+                  <strong>{L('[Counsellor name]')}</strong>
+                  <div className="text-sm text-muted">{L(c.counsellorLine)}</div>
                 </div>
               </div>
-              <fieldset>
-                <legend className="mb-2.5 font-semibold">Day</legend>
-                <div className="flex flex-wrap gap-2.5">
-                  {days.map((day) => (
-                    <Choice key={day.iso} selected={d.day === day.label} onClick={() => set({ day: day.label })}>
-                      {day.label}
-                    </Choice>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset>
-                <legend className="mb-2.5 font-semibold">Time ({c.timeZoneLabel})</legend>
-                <div className="flex flex-wrap gap-2.5">
-                  {c.slots.map((s) => (
-                    <Choice key={s} selected={d.slot === s} onClick={() => set({ slot: s })}>
-                      {s}
-                    </Choice>
-                  ))}
-                </div>
-              </fieldset>
+              {slotState.status === 'loading' && (
+                <p role="status" className="text-muted">
+                  Loading call times…
+                </p>
+              )}
+              {slotState.status === 'error' && (
+                <p role="alert" className="text-[#B42318]">
+                  {slotState.error}
+                </p>
+              )}
+              {slotState.status === 'ready' && days.length === 0 && <p className="text-muted">No free times in the next few days. Please check back tomorrow.</p>}
+              {slotState.status === 'ready' && days.length > 0 && (
+                <>
+                  {slotState.demo && <p className="rounded-xl bg-[#F2F4F7] px-4 py-2.5 text-sm text-muted">Demo mode: these are sample times and no real call is booked.</p>}
+                  <fieldset>
+                    <legend className="mb-2.5 font-semibold">Day</legend>
+                    <div className="flex flex-wrap gap-2.5">
+                      {days.map((day) => (
+                        <Choice
+                          key={day.key}
+                          selected={activeDay?.key === day.key}
+                          onClick={() => {
+                            setDayKey(day.key)
+                            if (!day.slots.includes(d.startsAt ?? '')) set({ startsAt: null })
+                          }}
+                        >
+                          {day.label}
+                        </Choice>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {activeDay && (
+                    <fieldset>
+                      <legend className="mb-2.5 font-semibold">Time ({zoneName(tz)})</legend>
+                      <div className="flex flex-wrap gap-2.5">
+                        {activeDay.slots.map((s) => (
+                          <Choice key={s} selected={d.startsAt === s} onClick={() => set({ startsAt: s })}>
+                            {timeLabel(s, tz)}
+                          </Choice>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                </>
+              )}
             </>
           )}
 
@@ -294,8 +416,22 @@ export default function Onboarding() {
                 <h1 ref={headingRef} tabIndex={-1} className="mb-1.5 text-[32px] font-bold outline-none">
                   Save your plan
                 </h1>
-                <p className="text-muted">No password. We email you a sign-in link.</p>
+                <p className="text-muted">No password. Sign in with Google, or we email you a sign-in link.</p>
               </div>
+              {auth.configured && !auth.user && (
+                <>
+                  <Button variant="secondary" onClick={() => auth.signInWithGoogle('/get-started')}>
+                    <GoogleIcon />
+                    Fill in with Google
+                  </Button>
+                  <div className="flex items-center gap-3 text-sm text-muted">
+                    <span className="h-px flex-1 bg-line" />
+                    or type your details
+                    <span className="h-px flex-1 bg-line" />
+                  </div>
+                </>
+              )}
+              {auth.user && <p className="rounded-xl bg-[#ECFDF3] px-4 py-2.5 text-sm text-[#067647]">Signed in as {auth.user.email}</p>}
               <Field
                 label={d.role === 'parent' ? 'Your name (parent)' : 'Your name'}
                 name="name"
@@ -344,22 +480,51 @@ export default function Onboarding() {
               )}
               <div className="flex flex-col gap-2.5 border-t border-line pt-4 text-[15px]">
                 <label className="flex cursor-pointer items-start gap-2.5">
-                  <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-brand" checked={d.consent} onChange={(e) => set({ consent: e.target.checked })} />
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-5 w-5 flex-none accent-brand"
+                    checked={d.consent}
+                    onChange={(e) => set({ consent: e.target.checked })}
+                    aria-describedby={showErrors && errors.consent ? 'consent-err' : undefined}
+                  />
                   <span>
-                    I agree to the Terms and Privacy Policy. My data is handled under GDPR by a team based in India. (Required)
+                    I agree to the{' '}
+                    <Link href="/terms" target="_blank" className="underline">
+                      Terms
+                    </Link>{' '}
+                    and{' '}
+                    <Link href="/privacy" target="_blank" className="underline">
+                      Privacy Policy
+                    </Link>
+                    . My data is handled under GDPR by a team based in India. (Required)
                   </span>
                 </label>
-                {showErrors && errors.consent && <span className="text-sm text-[#B42318]">{errors.consent}</span>}
+                {showErrors && errors.consent && (
+                  <span id="consent-err" className="text-sm text-[#B42318]">
+                    {errors.consent}
+                  </span>
+                )}
                 <label className="flex cursor-pointer items-start gap-2.5 text-muted">
                   <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-brand" checked={d.partnerOffers} onChange={(e) => set({ partnerOffers: e.target.checked })} />
-                  <span>Send me partner offers, such as {c.code === 'uk' ? 'student accommodation' : 'student loan comparisons'}. We may earn a referral fee. (Optional)</span>
+                  <span>
+                    Send me partner offers, such as {c.code === 'uk' ? 'student accommodation' : 'student loan comparisons'}. We may earn a referral fee.{' '}
+                    <Link href="/partner-disclosure" target="_blank" className="underline">
+                      How we make money
+                    </Link>{' '}
+                    (Optional)
+                  </span>
                 </label>
               </div>
+              {submitError && (
+                <p role="alert" className="text-sm text-[#B42318]">
+                  {submitError}
+                </p>
+              )}
               <button type="submit" hidden />
             </form>
           )}
 
-          {step === 5 && c && store.profile && (
+          {step === 5 && c && store.profile && result && (
             <div className="flex flex-col gap-5" aria-live="polite">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#ECFDF3] text-[#067647]">
                 <CheckIcon className="h-7 w-7" />
@@ -369,7 +534,12 @@ export default function Onboarding() {
                   You are booked
                 </h1>
                 <p className="text-muted">
-                  Your free plan call is on {store.profile.day} at {store.profile.slot} ({c.timeZoneLabel}). We sent the details and a sign-in link to {store.profile.email}.
+                  Your free plan call is on {dayLabel(store.profile.startsAt, tz)} at {timeLabel(store.profile.startsAt, tz)} ({zoneName(tz)}).{' '}
+                  {result.demo
+                    ? 'This is a demo booking, so no emails were sent.'
+                    : result.linkSent
+                      ? `We sent the details and a sign-in link to ${store.profile.email}.`
+                      : `We sent the details to ${store.profile.email}.`}
                 </p>
               </div>
               <div className="rounded-2xl border border-line bg-[#F9FAFB] p-5">
@@ -383,20 +553,33 @@ export default function Onboarding() {
                 </ul>
               </div>
               <div className="flex flex-wrap gap-3">
-                <ButtonLink to="/dashboard">Go to my dashboard</ButtonLink>
-                {/* TODO: generate a real .ics invite from the booking service */}
-                <Button variant="secondary" onClick={() => setCalHint(true)}>
+                <ButtonLink href="/dashboard">Go to my dashboard</ButtonLink>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    downloadIcs(
+                      'free-plan-call.ics',
+                      icsFile({
+                        uid: result.bookingId,
+                        start: store.profile!.startsAt,
+                        minutes: 20,
+                        title: 'Free plan call',
+                        description: loc(`20-minute plan call with your counsellor. Please bring ${c.bringItem}.`, c.code),
+                        url: result.meetingUrl,
+                      }),
+                    )
+                  }
+                >
                   Add to calendar
                 </Button>
               </div>
-              {calHint && <p className="text-sm text-muted">A calendar invite is attached to your confirmation email.</p>}
             </div>
           )}
 
           {step < 5 && (
             <div className="flex items-center justify-between gap-3 border-t border-line pt-5">
               {step > 1 ? (
-                <Button variant="ghost" className="px-1" onClick={() => setStep((s) => (s - 1) as Step)}>
+                <Button variant="ghost" className="px-1" onClick={() => goTo((step - 1) as Step)}>
                   ← Back
                 </Button>
               ) : (
@@ -422,7 +605,7 @@ export default function Onboarding() {
           <Card className="flex flex-col gap-2 p-6 text-sm text-body">
             <strong className="text-base text-ink">What you get for free</strong>
             <span>• A personal timeline with every deadline</span>
-            <span>• A 20-minute call with a matched counsellor</span>
+            <span>• A 20-minute call with a matched {L('counsellor')}</span>
             <span>• Free tools, with your results saved</span>
             <span className="pt-1.5 text-muted">No card needed. Paid help is optional.</span>
           </Card>

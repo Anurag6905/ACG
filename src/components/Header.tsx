@@ -1,33 +1,21 @@
+'use client'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { MENU } from '../config/menu'
-import { CONTENT } from '../config/site'
-import { track } from '../lib/analytics'
-import { useStore } from '../lib/store'
+import { MENU } from '@/config/menu'
+import { CONTENT, type CountryCode } from '@/config/site'
+import { track } from '@/lib/analytics'
+import { useAuth } from '@/lib/auth'
+import { homePath, itemHref, loc, sectionPath } from '@/lib/i18n'
+import { useStore } from '@/lib/store'
 import { CountrySwitch } from './CountrySwitch'
 import { Logo } from './Logo'
 import { ButtonLink, Container } from './ui'
+import { useCountry } from './useCountry'
 
-/** Scroll to a homepage section from anywhere. */
-export function useScrollTo() {
-  const nav = useNavigate()
-  const loc = useLocation()
-  return (id: string) => {
-    const go = () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    if (loc.pathname !== '/') {
-      nav('/')
-      setTimeout(go, 50)
-    } else go()
-  }
-}
-
-function CountryTag({ countries }: { countries: string[] }) {
+function CountryTag({ countries }: { countries: CountryCode[] }) {
   if (countries.length !== 1) return null
-  return (
-    <span className="ml-2 rounded-full bg-[#F2F4F7] px-2 py-0.5 text-[11px] font-semibold text-muted">
-      {CONTENT[countries[0] as 'us' | 'uk'].label}
-    </span>
-  )
+  return <span className="ml-2 rounded-full bg-[#F2F4F7] px-2 py-0.5 text-[11px] font-semibold text-muted">{CONTENT[countries[0]].label}</span>
 }
 
 function Chevron({ open }: { open: boolean }) {
@@ -39,18 +27,22 @@ function Chevron({ open }: { open: boolean }) {
 }
 
 export function Header() {
-  const scrollTo = useScrollTo()
+  const pathname = usePathname()
+  const country = useCountry()
   const { profile } = useStore()
-  const { pathname } = useLocation()
+  const { user } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [openMenu, setOpenMenu] = useState<string | null>(null)
   const navRef = useRef<HTMLElement>(null)
+  const L = (s: string) => loc(s, country)
 
   // Close menus on route change, outside click and Escape.
-  useEffect(() => {
+  const [lastPath, setLastPath] = useState(pathname)
+  if (lastPath !== pathname) {
+    setLastPath(pathname)
     setOpenMenu(null)
     setMobileOpen(false)
-  }, [pathname])
+  }
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) setOpenMenu(null)
@@ -71,8 +63,8 @@ export function Header() {
     return (
       <header className="border-b border-line bg-white">
         <Container className="flex items-center justify-between gap-4 py-3">
-          <Logo />
-          <ButtonLink to="/" variant="ghost" className="px-1">
+          <Logo href={homePath(country)} />
+          <ButtonLink href={homePath(country)} variant="ghost" className="px-1">
             Save and exit
           </ButtonLink>
         </Container>
@@ -81,18 +73,23 @@ export function Header() {
   }
 
   const showSwitch = pathname !== '/dashboard'
-  const section = pathname.split('/')[1]
+  const section = pathname.split('/')[2]
+  const signedIn = Boolean(user || profile)
+  const accountLink = signedIn ? '/dashboard' : '/login'
+  const accountLabel = signedIn ? 'My plan' : 'Log in'
+  const startHref = `/get-started?country=${country}`
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white">
       <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 whitespace-nowrap px-6 py-3">
-        <Logo />
+        <Logo href={homePath(country)} />
 
         {/* Desktop menu */}
         <nav ref={navRef} aria-label="Main" className="hidden min-[1340px]:block">
           <ul className="flex items-center">
             {MENU.map((s) => {
               const open = openMenu === s.slug
+              const active = section === s.slug || section === s.slugs?.[country]
               return (
                 <li key={s.slug} className="relative">
                   <button
@@ -100,26 +97,24 @@ export function Header() {
                     aria-expanded={open}
                     aria-controls={`menu-${s.slug}`}
                     onClick={() => setOpenMenu(open ? null : s.slug)}
-                    className={`flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-[15px] font-medium hover:bg-ground ${
-                      section === s.slug ? 'text-brand-dark' : 'text-body'
-                    }`}
+                    className={`flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-[15px] font-medium hover:bg-ground ${active ? 'text-brand-dark' : 'text-body'}`}
                   >
-                    {s.label}
+                    {L(s.label)}
                     <Chevron open={open} />
                   </button>
                   {open && (
                     <div id={`menu-${s.slug}`} className="absolute left-0 top-full mt-2 w-[340px] whitespace-normal rounded-2xl border border-line bg-white p-2 shadow-[0_16px_40px_rgba(16,24,40,.12)]">
                       {s.items.map((it) => (
-                        <Link key={it.slug} to={`/${s.slug}/${it.slug}`} className="block rounded-xl px-3 py-2.5 hover:bg-ground">
+                        <Link key={it.slug} href={itemHref(s, it, country)} className="block rounded-xl px-3 py-2.5 hover:bg-ground">
                           <span className="flex items-center font-semibold text-ink">
-                            {it.label}
+                            {L(it.label)}
                             <CountryTag countries={it.countries} />
                           </span>
-                          <span className="block text-sm text-muted">{it.summary}</span>
+                          <span className="block text-sm text-muted">{L(it.summary)}</span>
                         </Link>
                       ))}
-                      <Link to={`/${s.slug}`} className="mt-1 block rounded-xl border-t border-line px-3 py-2.5 text-sm font-semibold text-brand">
-                        See all {s.title.toLowerCase()} →
+                      <Link href={sectionPath(s, country)} className="mt-1 block rounded-xl border-t border-line px-3 py-2.5 text-sm font-semibold text-brand">
+                        See all {L(s.title).toLowerCase()} →
                       </Link>
                     </div>
                   )}
@@ -131,13 +126,13 @@ export function Header() {
 
         <div className="hidden items-center gap-2 min-[1340px]:flex">
           {showSwitch && <CountrySwitch size="sm" />}
-          <button type="button" onClick={() => scrollTo('pricing')} className="min-h-11 px-2 text-[15px] font-medium text-body hover:text-ink">
+          <Link href={`${homePath(country)}#pricing`} className="flex min-h-11 items-center px-2 text-[15px] font-medium text-body hover:text-ink">
             Pricing
-          </button>
-          <ButtonLink to="/dashboard" variant="ghost" className="px-2">
-            {profile ? 'My plan' : 'Log in'}
+          </Link>
+          <ButtonLink href={accountLink} variant="ghost" className="px-2">
+            {accountLabel}
           </ButtonLink>
-          <ButtonLink to="/get-started" onClick={() => track('cta_clicked', { where: 'header' })} className="px-4 py-2.5">
+          <ButtonLink href={startHref} onClick={() => track('cta_clicked', { where: 'header' })} className="px-4 py-2.5">
             Get my free plan
           </ButtonLink>
         </div>
@@ -160,17 +155,19 @@ export function Header() {
             {MENU.map((s) => (
               <details key={s.slug} className="group rounded-xl">
                 <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-1 text-[17px] font-semibold">
-                  {s.title}
-                  <span aria-hidden="true" className="text-muted transition-transform group-open:rotate-45">+</span>
+                  {L(s.title)}
+                  <span aria-hidden="true" className="text-muted transition-transform group-open:rotate-45">
+                    +
+                  </span>
                 </summary>
                 <div className="flex flex-col pb-2 pl-1">
                   {s.items.map((it) => (
-                    <Link key={it.slug} to={`/${s.slug}/${it.slug}`} className="flex min-h-11 items-center text-body">
-                      {it.label}
+                    <Link key={it.slug} href={itemHref(s, it, country)} className="flex min-h-11 items-center text-body">
+                      {L(it.label)}
                       <CountryTag countries={it.countries} />
                     </Link>
                   ))}
-                  <Link to={`/${s.slug}`} className="min-h-11 py-2 font-semibold text-brand">
+                  <Link href={sectionPath(s, country)} className="min-h-11 py-2 font-semibold text-brand">
                     See all →
                   </Link>
                 </div>
@@ -178,13 +175,13 @@ export function Header() {
             ))}
             <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-line pt-4">
               {showSwitch && <CountrySwitch />}
-              <button type="button" onClick={() => scrollTo('pricing')} className="min-h-11 px-2 font-semibold text-body">
+              <Link href={`${homePath(country)}#pricing`} className="flex min-h-11 items-center px-2 font-semibold text-body">
                 Pricing
-              </button>
-              <ButtonLink to="/dashboard" variant="ghost" className="px-2">
-                {profile ? 'My plan' : 'Log in'}
+              </Link>
+              <ButtonLink href={accountLink} variant="ghost" className="px-2">
+                {accountLabel}
               </ButtonLink>
-              <ButtonLink to="/get-started" className="flex-1">
+              <ButtonLink href={startHref} className="flex-1">
                 Get my free plan
               </ButtonLink>
             </div>
