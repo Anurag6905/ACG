@@ -3,7 +3,7 @@
 export type CountryCode = 'us' | 'uk'
 
 export const BRAND = {
-  name: 'Apna Counsellor Global', // working name — swap for the final global brand
+  name: 'Apna Counsellor Global', // working name - swap for the final global brand
   company: '[Company name] Ltd',
   supportEmail: 'hello@example.com', // TODO: real support address
   address: '[Registered address]', // TODO: registered office of the UK Ltd
@@ -83,9 +83,9 @@ export const CONTENT: Record<CountryCode, CountryContent> = {
     ],
     plans: [
       { id: 'us-call', name: 'Strategy call', price: '$79', market: 'about $230/hour', desc: '45 minutes on your college list, essays or any one decision.' },
-      { id: 'us-essay', name: 'Essay pack', price: '$299', market: '$1,000–$5,000', desc: 'Three rounds of feedback on your main essay, back within 48 hours.' },
+      { id: 'us-essay', name: 'Essay pack', price: '$299', market: '$1,000-$5,000', desc: 'Three rounds of feedback on your main essay, back within 48 hours.' },
       { id: 'us-full', name: 'Full application', price: '$1,200', market: 'about $6,500', desc: 'Up to 8 colleges: list, all essays, deadlines and a final check.', featured: true },
-      { id: 'us-premium', name: 'Premium', price: '$2,500', market: '$8,000–$20,000', desc: 'Up to 12 colleges, interview practice and financial aid basics.' },
+      { id: 'us-premium', name: 'Premium', price: '$2,500', market: '$8,000-$20,000', desc: 'Up to 12 colleges, interview practice and financial aid basics.' },
     ],
     seasonal: { title: 'Early Decision sprint:', text: 'limited spots for focused help in October and November.' },
     tools: [
@@ -106,7 +106,7 @@ export const CONTENT: Record<CountryCode, CountryContent> = {
     counsellorLine: 'Studied at [US university] · US admissions specialist',
     timeline: [
       { when: 'By June 30', title: 'Balanced college list', note: 'Reach, target and likely colleges' },
-      { when: 'July – August', title: 'Common App essay', note: 'Ideas, first draft, two rounds of feedback' },
+      { when: 'July - August', title: 'Common App essay', note: 'Ideas, first draft, two rounds of feedback' },
       { when: 'September', title: 'Supplemental essays', note: 'One plan per college' },
       { when: 'From Nov 1', title: 'Early Decision / Early Action', note: 'Check each college’s exact date' },
       { when: 'From October', title: 'Financial aid forms', note: 'FAFSA and CSS Profile where needed' },
@@ -146,10 +146,10 @@ export const CONTENT: Record<CountryCode, CountryContent> = {
       { title: 'Submit to UCAS', when: '15 October (Oxbridge, medicine) or January' },
     ],
     plans: [
-      { id: 'uk-call', name: 'Strategy call', price: '£49', market: '£75–£295', desc: '45 minutes on course choices, your statement or one decision.' },
+      { id: 'uk-call', name: 'Strategy call', price: '£49', market: '£75-£295', desc: '45 minutes on course choices, your statement or one decision.' },
       { id: 'uk-ps', name: 'Personal statement pack', price: '£149', market: 'about £495', desc: 'Three rounds of feedback on all three questions, back within 48 hours.' },
       { id: 'uk-full', name: 'Full UCAS package', price: '£399', market: '£495 and up', desc: 'Five course choices, statement, reference check and offer strategy.', featured: true },
-      { id: 'uk-med', name: 'Medicine or Oxbridge', price: '£599', market: '£800–£1,600 a month', desc: 'A specialist, admissions test plan and interview practice.' },
+      { id: 'uk-med', name: 'Medicine or Oxbridge', price: '£599', market: '£800-£1,600 a month', desc: 'A specialist, admissions test plan and interview practice.' },
     ],
     seasonal: { title: 'Results day Clearing hotline:', text: '£29 for a counsellor on call when your results come out in August.' },
     tools: [
@@ -168,7 +168,7 @@ export const CONTENT: Record<CountryCode, CountryContent> = {
     prep: ['Your predicted grades', 'Two or three courses you like', 'Any draft of your personal statement'],
     counsellorLine: 'Studied at [UK university] · UCAS specialist',
     timeline: [
-      { when: 'June – July', title: 'Shortlist 5 courses', note: 'Use entry requirements and your predicted grades' },
+      { when: 'June - July', title: 'Shortlist 5 courses', note: 'Use entry requirements and your predicted grades' },
       { when: 'By September', title: 'Personal statement', note: 'Three question answers, two rounds of feedback' },
       { when: '15 October', title: 'Oxbridge, medicine, dentistry, vet', note: 'Early UCAS deadline' },
       { when: 'Mid-January', title: 'UCAS equal-consideration deadline', note: 'For most other courses' },

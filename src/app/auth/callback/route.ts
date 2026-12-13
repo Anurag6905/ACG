@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getAdminSupabase, getServerSupabase } from '@/lib/supabase/server'
+import { getServerSupabase } from '@/lib/supabase/server'
 
 // Google sign-in and email links both land here with a one-time code.
 export async function GET(req: NextRequest) {
@@ -10,13 +10,11 @@ export async function GET(req: NextRequest) {
 
   const sb = await getServerSupabase()
   if (code && sb) {
-    const { data, error } = await sb.auth.exchangeCodeForSession(code)
+    const { error } = await sb.auth.exchangeCodeForSession(code)
     if (!error) {
-      // Link bookings made before signing in (same email) to this account.
-      const admin = getAdminSupabase()
-      if (admin && data.user?.email) {
-        await admin.from('bookings').update({ user_id: data.user.id }).is('user_id', null).eq('email', data.user.email.toLowerCase())
-      }
+      // Link bookings made before signing in (same verified email) to this account.
+      const { error: claimError } = await sb.rpc('claim_bookings')
+      if (claimError) console.error('claim_bookings failed', claimError)
       return NextResponse.redirect(`${origin}${next}`)
     }
   }

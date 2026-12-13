@@ -2,9 +2,9 @@ import Link from 'next/link'
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from 'react'
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors min-h-11 px-5 py-3 disabled:cursor-not-allowed'
+  'press inline-flex items-center justify-center gap-2 rounded-xl font-semibold min-h-11 px-5 py-3 disabled:cursor-not-allowed'
 const variants = {
-  primary: 'bg-brand text-white hover:bg-brand-dark disabled:bg-line disabled:text-muted',
+  primary: 'bg-brand text-white shadow-[0_1px_2px_rgba(16,24,40,.08)] hover:bg-brand-dark hover:shadow-[0_6px_16px_rgba(47,84,235,.25)] disabled:bg-line disabled:text-muted disabled:shadow-none',
   secondary: 'bg-white text-ink border border-[#D0D5DD] hover:bg-ground',
   ghost: 'text-body hover:text-ink',
   inverse: 'bg-white text-ink hover:bg-brand-soft',
@@ -46,7 +46,7 @@ export function Choice({
       : 'bg-brand-soft text-ink border-brand'
     : 'bg-white text-body border-line hover:border-[#98A2B3]'
   return (
-    <button type="button" aria-pressed={selected} onClick={onClick} className={`min-h-11 border-2 font-medium ${shapeCls} ${state}`}>
+    <button type="button" aria-pressed={selected} onClick={onClick} className={`press min-h-11 border-2 font-medium ${shapeCls} ${state}`}>
       {shape === 'tile' && selected ? <span aria-hidden="true">✓ </span> : null}
       {children}
     </button>
@@ -75,4 +75,20 @@ export function GoogleIcon() {
 /** Renders schema.org data for search engines. */
 export function JsonLd({ data }: { data: object }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }} />
+}
+
+/** Neutral avatar until real counsellor photos exist. */
+export function AvatarPlaceholder({ size = 56, dark = false }: { size?: number; dark?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+      className={`flex flex-none items-center justify-center overflow-hidden rounded-full ${dark ? 'bg-[#344054] text-[#98A2B3]' : 'bg-brand-soft text-[#A3B4F7]'}`}
+    >
+      <svg viewBox="0 0 24 24" style={{ width: size * 0.62, height: size * 0.62, marginTop: size * 0.18 }} fill="currentColor">
+        <circle cx="12" cy="8" r="4.2" />
+        <path d="M3.5 22c.8-4.6 4.3-7.4 8.5-7.4s7.7 2.8 8.5 7.4z" />
+      </svg>
+    </span>
+  )
 }

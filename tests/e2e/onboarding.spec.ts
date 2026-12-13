@@ -2,7 +2,7 @@ import { expect, test } from './fixtures'
 
 test('UK parent books a free call and sees the plan on the dashboard', async ({ page }) => {
   await page.goto('/uk')
-  await page.getByRole('link', { name: /Get my free plan — 2 minutes/ }).click()
+  await page.getByRole('link', { name: /Get my free plan - 2 minutes/ }).click()
   await expect(page).toHaveURL(/\/get-started\?country=uk/)
 
   // Step 1: UK is preselected from the page the visitor came from.
@@ -83,4 +83,10 @@ test('the draft survives a page reload', async ({ page }) => {
   await page.getByRole('button', { name: 'September 2028' }).click()
   await page.reload()
   await expect(page.getByRole('button', { name: 'September 2028' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('shared pages keep the spelling of the country you chose', async ({ page }) => {
+  await page.goto('/uk')
+  await page.goto('/privacy')
+  await expect(page.getByRole('contentinfo')).toContainText('Counsellors based in India')
 })

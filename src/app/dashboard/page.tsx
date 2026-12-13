@@ -51,14 +51,17 @@ export default async function DashboardPage() {
   const sb = await getServerSupabase()
   const user = sb ? (await sb.auth.getUser()).data.user : null
   let serverProfile: Profile | null = null
+  let serverTasks: Record<string, boolean> | null = null
   if (sb && user) {
+    const { data: tasks } = await sb.from('task_progress').select('task, done')
+    serverTasks = Object.fromEntries((tasks ?? []).map((t: { task: string; done: boolean }) => [t.task, t.done]))
     // Row-level security only returns this user's bookings.
     const { data } = await sb.from('bookings').select('*').order('created_at', { ascending: false }).limit(1).maybeSingle<BookingRow>()
     if (data) serverProfile = toProfile(data)
   }
   return (
     <main>
-      <Dashboard serverProfile={serverProfile} signedInEmail={user?.email ?? null} />
+      <Dashboard serverProfile={serverProfile} serverTasks={serverTasks} signedInEmail={user?.email ?? null} />
     </main>
   )
 }

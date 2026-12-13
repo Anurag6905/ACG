@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { WaitlistButton } from '@/components/WaitlistButton'
-import { Button, ButtonLink, Card, CheckIcon, Choice, GoogleIcon } from '@/components/ui'
+import { AvatarPlaceholder, Button, ButtonLink, Card, CheckIcon, Choice, GoogleIcon } from '@/components/ui'
 import { CONTENT, type CountryCode } from '@/config/site'
 import { track } from '@/lib/analytics'
 import { userName, useAuth } from '@/lib/auth'
@@ -152,7 +152,8 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
     }
     return [...map.entries()].slice(0, 4).map(([key, slots]) => ({ key, label: dayLabel(slots[0], tz), slots }))
   }, [slotState.slots, tz])
-  const activeDay = days.find((x) => x.key === dayKey) ?? (d.startsAt ? days.find((x) => x.slots.includes(d.startsAt!)) : undefined)
+  // The chosen day, the day of the chosen time, or the first day with free times.
+  const activeDay = days.find((x) => x.key === dayKey) ?? (d.startsAt ? days.find((x) => x.slots.includes(d.startsAt!)) : undefined) ?? days[0]
 
   const errors = {
     name: d.name.trim().length < 2 ? 'Please enter your name.' : undefined,
@@ -236,30 +237,49 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
   const toggleNeed = (n: string) => set({ needs: d.needs.includes(n) ? d.needs.filter((x) => x !== n) : [...d.needs, n] })
 
   const summary = [
-    { k: 'Country', v: c?.label ?? '—' },
-    { k: 'Starting', v: d.startYear ?? '—' },
-    { k: 'Help with', v: d.needs.length ? d.needs.join(', ') : '—' },
-    { k: 'Free call', v: d.startsAt ? `${dayLabel(d.startsAt, tz)}, ${timeLabel(d.startsAt, tz)}` : '—' },
+    { k: 'Country', v: c?.label },
+    { k: 'Starting', v: d.startYear },
+    { k: 'Help with', v: d.needs.length ? d.needs.join(', ') : null },
+    { k: 'Free call', v: d.startsAt ? `${dayLabel(d.startsAt, tz)}, ${timeLabel(d.startsAt, tz)}` : null },
   ]
 
   return (
     <main className="mx-auto w-full max-w-[1080px] px-6 pb-16 pt-8">
       {step < 5 && (
         <div className="mb-6">
-          <div className="mb-2 flex justify-between text-sm text-muted">
+          <div className="mb-3 flex justify-between text-sm text-muted">
             <span>
               Step {step} of 4 · {STEP_NAMES[step as 1 | 2 | 3 | 4]}
             </span>
             <span>About {TIME_LEFT[step as 1 | 2 | 3 | 4]} left</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={4} aria-valuenow={step}>
-            <div className="h-2 rounded-full bg-brand transition-all" style={{ width: `${step * 25}%` }} />
-          </div>
+          <ol className="grid grid-cols-4 gap-2" aria-label="Steps">
+            {([1, 2, 3, 4] as const).map((n) => {
+              const doneStep = n < step
+              const bar = <span className={`block h-1.5 rounded-full transition-colors duration-300 ${n <= step ? 'bg-brand' : 'bg-line'}`} />
+              return (
+                <li key={n} aria-current={n === step ? 'step' : undefined}>
+                  {doneStep ? (
+                    <button type="button" onClick={() => goTo(n)} className="group flex w-full flex-col gap-1.5 text-left" aria-label={`Back to step ${n}: ${STEP_NAMES[n]}`}>
+                      {bar}
+                      <span className="hidden text-xs font-semibold text-brand-dark group-hover:underline sm:block">✓ {STEP_NAMES[n]}</span>
+                    </button>
+                  ) : (
+                    <div className="flex flex-col gap-1.5">
+                      {bar}
+                      <span className={`hidden text-xs font-semibold sm:block ${n === step ? 'text-ink' : 'text-[#98A2B3]'}`}>{STEP_NAMES[n]}</span>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
         </div>
       )}
 
       <div className="flex flex-wrap items-start gap-6">
         <Card className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 p-6 sm:p-8">
+          <div key={step} className="animate-rise flex flex-col gap-6">
           {step === 1 && (
             <>
               <div>
@@ -348,7 +368,7 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
                 </p>
               )}
               <div className="flex items-center gap-4 rounded-2xl border border-line bg-[#F9FAFB] p-4">
-                <div className="flex h-16 w-16 flex-none items-center justify-center rounded-full bg-brand-soft text-[11px] text-muted">Photo</div>
+                <AvatarPlaceholder size={64} />
                 <div>
                   <div className="text-[13px] font-semibold text-[#067647]">Matched to you</div>
                   <strong>{L('[Counsellor name]')}</strong>
@@ -356,9 +376,18 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
                 </div>
               </div>
               {slotState.status === 'loading' && (
-                <p role="status" className="text-muted">
-                  Loading call times…
-                </p>
+                <div role="status" aria-label="Loading call times" className="flex flex-col gap-3">
+                  <div className="flex gap-2.5">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span key={i} className="skeleton h-11 w-28" />
+                    ))}
+                  </div>
+                  <div className="flex gap-2.5">
+                    {[0, 1, 2].map((i) => (
+                      <span key={i} className="skeleton h-11 w-24" />
+                    ))}
+                  </div>
+                </div>
               )}
               {slotState.status === 'error' && (
                 <p role="alert" className="text-[#B42318]">
@@ -389,7 +418,7 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
                   {activeDay && (
                     <fieldset>
                       <legend className="mb-2.5 font-semibold">Time ({zoneName(tz)})</legend>
-                      <div className="flex flex-wrap gap-2.5">
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                         {activeDay.slots.map((s) => (
                           <Choice key={s} selected={d.startsAt === s} onClick={() => set({ startsAt: s })}>
                             {timeLabel(s, tz)}
@@ -418,7 +447,7 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
                 </h1>
                 <p className="text-muted">No password. Sign in with Google, or we email you a sign-in link.</p>
               </div>
-              {auth.configured && !auth.user && (
+              {auth.configured && auth.googleEnabled && !auth.user && (
                 <>
                   <Button variant="secondary" onClick={() => auth.signInWithGoogle('/get-started')}>
                     <GoogleIcon />
@@ -526,7 +555,7 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
 
           {step === 5 && c && store.profile && result && (
             <div className="flex flex-col gap-5" aria-live="polite">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#ECFDF3] text-[#067647]">
+              <div className="animate-pop flex h-14 w-14 items-center justify-center rounded-full bg-[#ECFDF3] text-[#067647]">
                 <CheckIcon className="h-7 w-7" />
               </div>
               <div>
@@ -576,8 +605,9 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
             </div>
           )}
 
+          </div>
           {step < 5 && (
-            <div className="flex items-center justify-between gap-3 border-t border-line pt-5">
+            <div className="sticky bottom-0 -mx-6 -mb-6 flex items-center justify-between gap-3 rounded-b-2xl border-t border-line bg-white/95 px-6 py-4 backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-5">
               {step > 1 ? (
                 <Button variant="ghost" className="px-1" onClick={() => goTo((step - 1) as Step)}>
                   ← Back
@@ -598,7 +628,7 @@ export default function Onboarding({ initialCountry }: { initialCountry: Country
             {summary.map((row) => (
               <div key={row.k} className="flex justify-between gap-3 border-t border-[#F2F4F7] py-2 text-sm">
                 <span className="text-muted">{row.k}</span>
-                <span className="text-right font-semibold">{row.v}</span>
+                {row.v ? <span className="animate-fade text-right font-semibold">{row.v}</span> : <span className="text-right text-[#98A2B3]">Not chosen</span>}
               </div>
             ))}
           </Card>

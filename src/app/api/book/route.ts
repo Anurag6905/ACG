@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { parseBooking, type BookingResult } from '@/lib/booking'
 import { calBook, calConfigured, SlotTakenError } from '@/lib/cal'
 import { demoAllowed } from '@/lib/env'
-import { getAdminSupabase, getUser } from '@/lib/supabase/server'
+import { getServerSupabase } from '@/lib/supabase/server'
 
 export async function POST(req: Request) {
   const parsed = parseBooking(await req.json().catch(() => null))
@@ -24,10 +24,11 @@ export async function POST(req: Request) {
   }
 
   // Save the booking. A failure here must not lose the student's call, so it is logged, not returned.
-  const admin = getAdminSupabase()
-  if (admin) {
-    const user = await getUser()
-    const { error } = await admin.from('bookings').insert({
+  // Row-level security allows inserts only (no reads), and only for the visitor's own account.
+  const sb = await getServerSupabase()
+  if (sb) {
+    const user = (await sb.auth.getUser()).data.user
+    const { error } = await sb.from('bookings').insert({
       user_id: user?.id ?? null,
       email: b.email,
       name: b.name,

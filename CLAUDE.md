@@ -94,14 +94,14 @@ Environment variables: see `.env.example`. Without Supabase/Cal.com keys the sit
 | `src/lib/i18n.ts` | `loc()` (US spelling, brand excluded), `sectionPath`/`itemPath`/`itemHref`, `equivalentPath()` for the country switch, `alternates()` for hreflang. |
 | `src/lib/store.tsx` | Client state (`country`, `profile`, `tasksDone`, `waitlists`), localStorage key `acg:v2`, read after hydration (`hydrated` flag). |
 | `src/lib/auth.tsx` | `AuthProvider` / `useAuth()`: Supabase user, `signInWithGoogle()`, `sendMagicLink()`. |
-| `src/lib/supabase/` | Browser client, server client (cookies), admin client (secret key, server only). |
+| `src/lib/supabase/` | Browser client and server client (cookies). **No secret key**: Supabase project ACG (`cuuidtepnfoltwdxeola`) uses RLS only. |
 | `src/proxy.ts` | Refreshes the Supabase session on account/API routes only (marketing pages stay static). |
 | `src/lib/cal.ts` | Cal.com slots and bookings (one event type per country; parent added as guest); `demoSlots()`. |
 | `src/lib/booking.ts` | `parseBooking()`: shared validation for the form and `/api/book`. |
 | `src/lib/dates.ts` | Time-zone helpers (`zonedTimeToUtc`, `dayLabel`, `timeLabel`, `zoneName`), `isEmail`. Slots are shown in the **student's** time zone. |
 | `src/lib/ics.ts` | "Add to calendar" .ics download. |
 | `src/components/` | `Header` (dropdown ≥1340px, accordion below), `Footer`, `CountrySwitch` (links to the same page in the other country), `WaitlistButton`, `TrackLink`, `PolicyPage`, `ui.tsx`. |
-| `supabase/migrations/` | `bookings` (RLS: users read own rows by user_id or email) and `waitlist` (server only). |
+| `supabase/migrations/` | `bookings` (anyone inserts, users read own rows by user_id or email), `waitlist` (insert only; duplicates return 23505, treated as success), `task_progress` (own rows), `claim_bookings()` RPC called in `/auth/callback`. Applied to project ACG on 2026-12-14. |
 | `tests/e2e/` | Onboarding (UK parent → dashboard "Hi Priya, here is Arjun's plan"), validation, redirects, hreflang, sitemap, spelling, waitlists, login, mobile menu, no horizontal scroll at phone width. Fails on any console error. |
 
 ### Design tokens (`src/app/globals.css` `@theme`)
@@ -120,10 +120,10 @@ ink `#101828`, body `#344054`, muted `#475467`, line `#E4E7EC`, ground `#F6F7F9`
 Done on 2026-12-13: Next.js + SEO (clean URLs, hreflang, metadata, sitemap, robots, JSON-LD, local spelling), Cal.com booking with time-zone conversion, Supabase bookings + waitlists, Google login + email links, policy pages (drafts), an SEO page per menu item/free tool, Playwright e2e.
 
 Still to do:
-1. **Connect the services**: create the Supabase project (run the migration), the Google OAuth client, the Cal.com event types, and set env vars on Vercel. The Cal.com calls are written against API v2 docs but **not yet tested against a live account**.
+1. **Connect the services**: Supabase is set up (project ACG). Still to do: the Google OAuth client + switch on Google in Supabase, Supabase redirect URLs, Cal.com event types, env vars on Vercel. The Cal.com calls are written against API v2 docs but **not yet tested against a live account**.
 2. **Payments:** Stripe Checkout, USD and GBP, refund on first session ("Choose package" is a stub).
 3. **Emails:** reminders 24h and 1h before (Cal.com workflows can do this), parent copies of payments.
-4. **Task progress and essay uploads** in the database (tasks are still in localStorage; uploads are not built).
+4. **Essay uploads** (Supabase Storage) are not built. Task progress is saved per user for signed-in users, in localStorage otherwise.
 5. **Content:** real counsellor profiles and photos, verified Trustpilot reviews, legal review of the policy pages, longer guides for SEO.
 6. **Free tools** (all "Coming soon"): AI assistant (must refuse to write essays), college list builder, course finder, deadline tracker, plan PDF.
 7. **Analytics:** wire `track()` to GA4 or PostHog after consent; funnel = `cta_clicked → onboarding_step_viewed(1..4) → call_booked`.
@@ -142,6 +142,7 @@ Still to do:
 
 - Keep copy and prices in `src/config/*`, not in page components.
 - Plain, simple English; short sentences. US spelling on US pages, UK spelling on UK pages.
+- Use a plain hyphen "-" in UI text, never em or en dashes (owner's preference).
 - Every new paid or partner feature: show the price, disclose any commission, keep it opt-in.
 - Check accessibility: real buttons and links, labels on inputs, `aria-pressed` / `aria-expanded`, 44px targets, works at 390px width.
 - Run `npm run build && npm run test:e2e` before saying something works.

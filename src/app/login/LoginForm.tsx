@@ -38,7 +38,7 @@ export default function LoginForm({ failed, next }: { failed: boolean; next: str
   return (
     <main>
       <Container className="py-16">
-        <Card className="mx-auto flex max-w-md flex-col gap-5 p-8">
+        <Card className="animate-rise mx-auto flex max-w-md flex-col gap-5 p-8">
           <div>
             <h1 className="mb-1.5 text-3xl font-bold">Log in</h1>
             <p className="text-muted">See your plan, your next call and your tasks. No password needed.</p>
@@ -58,10 +58,11 @@ export default function LoginForm({ failed, next }: { failed: boolean; next: str
             </div>
           ) : (
             <>
-              <Button variant="secondary" onClick={google} disabled={busy || !auth.configured} className="w-full">
+              <Button variant="secondary" onClick={google} disabled={busy || !auth.configured || auth.googleEnabled === false} className="w-full">
                 <GoogleIcon />
                 Continue with Google
               </Button>
+              {auth.configured && auth.googleEnabled === false && <p className="-mt-2 text-center text-sm text-muted">Google sign-in is coming soon. Use the email link below.</p>}
               <div className="flex items-center gap-3 text-sm text-muted">
                 <span className="h-px flex-1 bg-line" />
                 or

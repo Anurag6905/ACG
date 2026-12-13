@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { TrackLink } from '@/components/TrackLink'
-import { ButtonLink, Card, Container, JsonLd } from '@/components/ui'
+import { AvatarPlaceholder, ButtonLink, Card, Container, JsonLd } from '@/components/ui'
 import { MENU } from '@/config/menu'
 import { BRAND, CONTENT, FAQ, SITE_URL } from '@/config/site'
 import { alternates, isCountry, itemHref, loc, sectionPath } from '@/lib/i18n'
@@ -72,6 +72,7 @@ export default async function Home({ params }: Props) {
         }}
       />
       {/* Hero */}
+      <div className="bg-[radial-gradient(60rem_30rem_at_85%_-10%,#E0E7FF_0%,transparent_60%)]">
       <Container className="grid items-center gap-12 py-14 md:grid-cols-2 md:py-20">
         <div className="flex flex-col gap-5">
           <span className="self-start rounded-full bg-brand-soft px-3 py-1.5 text-sm font-semibold text-brand-dark">{c.eyebrow}</span>
@@ -79,7 +80,7 @@ export default async function Home({ params }: Props) {
           <p className="max-w-[540px] text-lg text-muted sm:text-[19px]">{L(c.heroSub)}</p>
           <div className="flex flex-wrap gap-3">
             <TrackLink href={start} props={{ where: 'hero', country }} className="px-6 py-4 text-[17px]">
-              Get my free plan — 2 minutes
+              Get my free plan - 2 minutes
             </TrackLink>
             <ButtonLink href="#pricing" variant="secondary" className="px-6 py-4 text-[17px]">
               See prices
@@ -87,7 +88,7 @@ export default async function Home({ params }: Props) {
           </div>
           <p className="text-sm text-muted">Free 20-minute plan call · No card needed · Prices published below</p>
         </div>
-        <Card className="flex flex-col gap-1 p-7 shadow-[0_12px_32px_rgba(16,24,40,.08)]">
+        <Card className="animate-rise flex flex-col gap-1 p-7 shadow-[0_12px_32px_rgba(16,24,40,.08)]">
           <div className="mb-3 flex items-center justify-between">
             <strong className="text-lg">Your admissions plan</strong>
             <span className="whitespace-nowrap rounded-full bg-[#ECFDF3] px-2.5 py-1 text-[13px] font-semibold text-[#067647]">Free call included</span>
@@ -103,6 +104,7 @@ export default async function Home({ params }: Props) {
           ))}
         </Card>
       </Container>
+      </div>
 
       {/* Trust strip */}
       <div className="border-y border-line bg-white">
@@ -161,7 +163,7 @@ export default async function Home({ params }: Props) {
           <SectionHead title="Simple, published prices" sub={`Showing prices for ${c.longLabel}. Switch country at the top of the page.`} />
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {c.plans.map((p) => (
-              <Card key={p.id} className={`flex flex-col gap-3 p-6 ${p.featured ? 'border-2 border-brand' : ''}`}>
+              <Card key={p.id} className={`flex flex-col gap-3 p-6 transition-shadow hover:shadow-[0_12px_32px_rgba(16,24,40,.08)] ${p.featured ? 'border-2 border-brand' : ''}`}>
                 {p.featured && <span className="self-start rounded-full bg-brand px-2.5 py-1 text-xs font-bold text-white">Recommended</span>}
                 <h3 className="text-xl font-bold">{p.name}</h3>
                 <div className="font-display text-[40px] font-bold leading-none">{p.price}</div>
@@ -222,7 +224,9 @@ export default async function Home({ params }: Props) {
             ].map((line) => (
               <Card key={line} className="flex flex-col gap-2.5 p-5">
                 {/* TODO: real counsellor photo */}
-                <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-brand-soft text-sm text-muted">{L('Counsellor photo')}</div>
+                <div className="flex aspect-[4/3] w-full items-end justify-center overflow-hidden rounded-xl bg-gradient-to-b from-brand-soft to-[#E0E7FF]">
+                  <AvatarPlaceholder size={120} />
+                </div>
                 <strong className="text-lg">{L('[Counsellor name]')}</strong>
                 <span className="text-muted">{line}</span>
               </Card>

@@ -54,7 +54,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Saved state only exists in the browser, so it is read after the first render.
-    setState((s) => ({ ...load(initial), country: s.country }))
+    setState(load(initial))
     setHydrated(true)
   }, [])
   useEffect(() => {

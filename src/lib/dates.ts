@@ -56,10 +56,26 @@ export function timeLabel(iso: string, zone: string, locale = 'en-GB'): string {
     .toLowerCase()
 }
 
-/** A readable zone name, e.g. "Chicago time" or "UK time". */
-export function zoneName(zone: string): string {
+/** A readable zone name, e.g. "Eastern Standard Time" or "UK time". */
+export function zoneName(zone: string, at = new Date()): string {
   if (zone === 'Europe/London') return 'UK time'
-  if (zone === 'UTC') return 'UTC'
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'long' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value
+    if (name && !/^GMT[+-]/.test(name)) return name
+  } catch {
+    /* unknown zone */
+  }
   const city = zone.split('/').pop()?.replace(/_/g, ' ')
   return city ? `${city} time` : zone
+}
+
+/** "today", "tomorrow", "in 3 days", in the given zone. */
+export function relativeDay(iso: string, zone: string, now = new Date()): string {
+  const a = Date.parse(dateInZone(now, zone))
+  const b = Date.parse(dateInZone(new Date(iso), zone))
+  const days = Math.round((b - a) / 86400000)
+  if (days < 0) return 'past'
+  if (days === 0) return 'today'
+  if (days === 1) return 'tomorrow'
+  return `in ${days} days`
 }

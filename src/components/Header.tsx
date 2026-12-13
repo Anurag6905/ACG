@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from 'react'
 import { MENU } from '@/config/menu'
 import { CONTENT, type CountryCode } from '@/config/site'
 import { track } from '@/lib/analytics'
-import { useAuth } from '@/lib/auth'
 import { homePath, itemHref, loc, sectionPath } from '@/lib/i18n'
 import { useStore } from '@/lib/store'
+import { AccountMenu } from './AccountMenu'
 import { CountrySwitch } from './CountrySwitch'
 import { Logo } from './Logo'
 import { ButtonLink, Container } from './ui'
@@ -30,7 +30,7 @@ export function Header() {
   const pathname = usePathname()
   const country = useCountry()
   const { profile } = useStore()
-  const { user } = useAuth()
+  const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [openMenu, setOpenMenu] = useState<string | null>(null)
   const navRef = useRef<HTMLElement>(null)
@@ -43,6 +43,12 @@ export function Header() {
     setOpenMenu(null)
     setMobileOpen(false)
   }
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) setOpenMenu(null)
@@ -74,13 +80,10 @@ export function Header() {
 
   const showSwitch = pathname !== '/dashboard'
   const section = pathname.split('/')[2]
-  const signedIn = Boolean(user || profile)
-  const accountLink = signedIn ? '/dashboard' : '/login'
-  const accountLabel = signedIn ? 'My plan' : 'Log in'
   const startHref = `/get-started?country=${country}`
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-white">
+    <header className={`sticky top-0 z-30 border-b bg-white/95 backdrop-blur transition-shadow ${scrolled || mobileOpen ? 'border-line shadow-[0_4px_16px_rgba(16,24,40,.06)]' : 'border-transparent'}`}>
       <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 whitespace-nowrap px-6 py-3">
         <Logo href={homePath(country)} />
 
@@ -89,7 +92,7 @@ export function Header() {
           <ul className="flex items-center">
             {MENU.map((s) => {
               const open = openMenu === s.slug
-              const active = section === s.slug || section === s.slugs?.[country]
+              const active = !!section && (section === s.slug || section === s.slugs?.[country])
               return (
                 <li key={s.slug} className="relative">
                   <button
@@ -103,7 +106,7 @@ export function Header() {
                     <Chevron open={open} />
                   </button>
                   {open && (
-                    <div id={`menu-${s.slug}`} className="absolute left-0 top-full mt-2 w-[340px] whitespace-normal rounded-2xl border border-line bg-white p-2 shadow-[0_16px_40px_rgba(16,24,40,.12)]">
+                    <div id={`menu-${s.slug}`} className="animate-pop absolute left-0 top-full mt-2 w-[340px] whitespace-normal rounded-2xl border border-line bg-white p-2 shadow-[0_16px_40px_rgba(16,24,40,.12)]">
                       {s.items.map((it) => (
                         <Link key={it.slug} href={itemHref(s, it, country)} className="block rounded-xl px-3 py-2.5 hover:bg-ground">
                           <span className="flex items-center font-semibold text-ink">
@@ -129,9 +132,7 @@ export function Header() {
           <Link href={`${homePath(country)}#pricing`} className="flex min-h-11 items-center px-2 text-[15px] font-medium text-body hover:text-ink">
             Pricing
           </Link>
-          <ButtonLink href={accountLink} variant="ghost" className="px-2">
-            {accountLabel}
-          </ButtonLink>
+          <AccountMenu hasLocalPlan={!!profile} />
           <ButtonLink href={startHref} onClick={() => track('cta_clicked', { where: 'header' })} className="px-4 py-2.5">
             Get my free plan
           </ButtonLink>
@@ -150,7 +151,7 @@ export function Header() {
 
       {/* Mobile and tablet menu */}
       {mobileOpen && (
-        <nav id="mobile-nav" aria-label="Main" className="max-h-[calc(100vh-64px)] overflow-y-auto whitespace-normal border-t border-line bg-white min-[1340px]:hidden">
+        <nav id="mobile-nav" aria-label="Main" className="animate-fade max-h-[calc(100vh-64px)] overflow-y-auto whitespace-normal border-t border-line bg-white min-[1340px]:hidden">
           <Container className="flex flex-col gap-1 py-3">
             {MENU.map((s) => (
               <details key={s.slug} className="group rounded-xl">
@@ -178,10 +179,8 @@ export function Header() {
               <Link href={`${homePath(country)}#pricing`} className="flex min-h-11 items-center px-2 font-semibold text-body">
                 Pricing
               </Link>
-              <ButtonLink href={accountLink} variant="ghost" className="px-2">
-                {accountLabel}
-              </ButtonLink>
-              <ButtonLink href={startHref} className="flex-1">
+              <AccountMenu hasLocalPlan={!!profile} compact />
+              <ButtonLink href={startHref} className="w-full">
                 Get my free plan
               </ButtonLink>
             </div>

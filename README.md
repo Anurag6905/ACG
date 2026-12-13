@@ -22,7 +22,7 @@ The first time you run the tests: `npx playwright install chromium`.
 | Without keys (demo mode) | With keys (live) |
 | --- | --- |
 | Sample call times from `slots` in `src/config/site.ts` | Real free times from Cal.com, per country |
-| Bookings saved in this browser only | Booked in Cal.com (confirmation email + calendar invite, parent added as a guest) and saved in Supabase |
+| Bookings saved in this browser only (Supabase still saves them if connected) | Booked in Cal.com (confirmation email + calendar invite, parent added as a guest) and saved in Supabase |
 | Waitlist joins are logged | Saved to the Supabase `waitlist` table |
 | Log in is switched off | Google login and email sign-in links |
 
@@ -32,15 +32,15 @@ Demo mode works in development. In production it is **off** unless you set `ALLO
 
 ### 1. Supabase (login, bookings, waitlists)
 
-1. Create a project at supabase.com.
-2. In the SQL editor, run `supabase/migrations/20261213000000_init.sql`.
-3. Project Settings → API: copy the URL, the publishable key and the secret key into `.env.local` (see `.env.example`).
-4. Authentication → URL Configuration: set the Site URL to your domain and add `https://YOUR-DOMAIN/auth/callback` (and `http://localhost:3000/auth/callback`) to the redirect URLs.
+Project: **ACG** (`cuuidtepnfoltwdxeola`), already set up with `supabase/migrations/20261213000000_init.sql`.
+The site only needs the URL and the **publishable** key; row-level security controls access, so no secret key is used anywhere.
+
+1. Authentication → URL Configuration: set the Site URL to your live domain and add `https://YOUR-DOMAIN/auth/callback` (plus your Vercel preview domain, if you test login on previews) and `http://localhost:3000/auth/callback` to the redirect URLs.
 
 ### 2. Google login
 
 1. Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application).
-2. Authorised redirect URI: `https://YOUR-PROJECT.supabase.co/auth/v1/callback`.
+2. Authorised redirect URI: `https://cuuidtepnfoltwdxeola.supabase.co/auth/v1/callback`.
 3. Supabase → Authentication → Providers → Google: paste the client ID and secret and switch it on.
 
 ### 3. Cal.com (booking)
